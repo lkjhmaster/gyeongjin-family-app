@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict'), fs = require('node:fs'), {DatabaseSync} = require('node:sqlite');
+const src = fs.readFileSync('src/reading-growth.js', 'utf8');
+const sqls = [...src.matchAll(/"(SELECT b\.id,b\.title[^"]*)"/g)].map(m => m[1]);
+assert.equal(sqls.length, 2, 'parent and child inbox queries exist');
+const db = new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE members(id,name);CREATE TABLE reading_books(id,family_id,child_id,title,status,updated_at);CREATE TABLE reading_events(id,book_id,actor_id,action,created_at);CREATE TABLE reading_feedback(id,book_id);
+INSERT INTO members VALUES('k1','시원'),('k2','라원');
+INSERT INTO reading_books VALUES('a','f','k1','햄릿','writing','2026-12-06 08:00'),('b','f','k2','햄릿','review','2026-12-06 08:01'),('c','f','k1','책','writing','2026-12-06 08:02'),('d','f','k2','피드백','review','2026-12-06 08:03'),('e','f','k1','읽는중','reading','2026-12-06 08:04');
+INSERT INTO reading_events VALUES('1','a','p','revision_requested','2026-12-06 08:00'),('2','c','k1','submit','2026-12-06 07:00'),('3','c','p','revision_requested','2026-12-06 07:30'),('4','c','k1','submit','2026-12-06 07:45');
+INSERT INTO reading_feedback VALUES('f1','d');`);
+const parent = db.prepare(sqls[0].replace(/\?/g, "'f'")).all().map(r => r.id + ':' + r.type + ':' + r.child_name).sort();
+assert.deepEqual(parent, ['b:review:라원', 'd:review:라원']);
+const kid1 = db.prepare(sqls[1].replace(/\?/, "'f'").replace(/\?/, "'k1'")).all().map(r => r.id + ':' + r.type);
+assert.deepEqual(kid1, ['a:revise'], 'only the still-open revision request; resubmitted c and reading e are excluded');
+const kid2 = db.prepare(sqls[1].replace(/\?/, "'f'").replace(/\?/, "'k2'")).all().map(r => r.id + ':' + r.type);
+assert.deepEqual(kid2, ['d:feedback']);
+console.log('PASS reading inbox queries');

@@ -55,6 +55,12 @@ export async function readingGrowth(req,env,me,json,url,newId,readBody){
    await env.DB.prepare("INSERT INTO reading_levels(member_id,grade,school_year,updated_by) VALUES(?,?,?,?) ON CONFLICT(member_id) DO UPDATE SET grade=excluded.grade,school_year=excluded.school_year,updated_by=excluded.updated_by,updated_at=CURRENT_TIMESTAMP").bind(child.id,grade,schoolYearOf(),me.id).run();
    return json({ok:true,grade});
   }
+  if(path==="/api/reading/inbox"&&req.method==="GET"){
+   const rows=me.is_admin
+    ?(await env.DB.prepare("SELECT b.id,b.title,m.name AS child_name,'review' AS type FROM reading_books b JOIN members m ON m.id=b.child_id WHERE b.family_id=? AND b.status='review' ORDER BY b.updated_at DESC LIMIT 30").bind(me.family_id).all()).results||[]
+    :(await env.DB.prepare("SELECT b.id,b.title,'' AS child_name,CASE WHEN b.status='writing' THEN 'revise' ELSE 'feedback' END AS type FROM reading_books b WHERE b.family_id=? AND b.child_id=? AND ((b.status='writing' AND (SELECT action FROM reading_events e WHERE e.book_id=b.id ORDER BY e.created_at DESC,e.rowid DESC LIMIT 1)='revision_requested') OR (b.status='review' AND EXISTS(SELECT 1 FROM reading_feedback f WHERE f.book_id=b.id))) ORDER BY b.updated_at DESC LIMIT 30").bind(me.family_id,me.id).all()).results||[];
+   return json({ok:true,items:rows.map(r=>({bookId:r.id,title:r.title,childName:r.child_name,type:r.type}))});
+  }
   if(path==="/api/reading/books"&&req.method==="GET"){
    const rows=me.is_admin
     ?(await env.DB.prepare("SELECT b.id,b.child_id,m.name child_name,b.title,b.author,b.status,b.created_at,b.updated_at,COALESCE(k.kind,'book') kind,d.format,d.cover,(SELECT a.answer FROM reading_answers a WHERE a.book_id=b.id AND a.prompt_id='kw1' ORDER BY a.version DESC LIMIT 1) keywords FROM reading_books b JOIN members m ON m.id=b.child_id LEFT JOIN reading_book_kinds k ON k.book_id=b.id LEFT JOIN reading_book_details d ON d.book_id=b.id WHERE b.family_id=? ORDER BY b.updated_at DESC LIMIT 200").bind(me.family_id).all()).results
