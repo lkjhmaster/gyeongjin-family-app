@@ -1,4 +1,4 @@
-const CACHE_NAME = "gyeongjin-family-v18.8-exempt-group";
+const CACHE_NAME = "gyeongjin-family-v18.9-photo-decode";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192-v2.png", "./icon-512-v2.png"];
 
 self.addEventListener("install", event => {

@@ -100,6 +100,16 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.selectOption('#readingKind', 'book'); assert.equal(await page.locator('#readingFormatField').isVisible(), false, 'books have no format');
     await page.selectOption('#readingKind', 'performance');
     await page.selectOption('#readingFormat', 'pansori');
+    // a photo that cannot be opened (HEIC renamed .jpg, stale gallery file, ...) gets a Korean explanation and never blocks the record
+    const photoMsg = await page.evaluate(async () => { try { await compressPhoto(new File([new Uint8Array([1, 2, 3, 4])], '4597.jpg', {type: 'image/jpeg'})); return 'no error'; } catch (e) { return e.message; } });
+    assert.match(photoMsg, /이 사진을 열 수 없어요\(image\/jpeg, 1KB\)/); assert.doesNotMatch(photoMsg, /image load failed/);
+    assert.match(await page.evaluate(async () => { const c = document.createElement('canvas'); c.width = 3; c.height = 2; const blob = await new Promise(r => c.toBlob(r, 'image/png')); return (await compressPhoto(new File([blob], 'ok.png', {type: 'image/png'}))).slice(0, 22); }), /^data:image\/jpeg;base64/, 'a normal photo still compresses');
+    await page.setInputFiles('#readingCover', {name: '4597.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([1, 2, 3, 4])});
+    await page.fill('#readingTitle', '스카팽'); const postsBefore = posts.length; const asked = [];
+    page.once('dialog', d => { asked.push(d.message()); d.dismiss(); }); await page.click('text=기록 추가'); await page.waitForTimeout(400);
+    assert.equal(asked.length, 1); assert.match(asked[0], /사진을 올리지 못했어요. 사진 없이 기록을 먼저 추가할까요/);
+    assert.equal(posts.length, postsBefore, 'choosing cancel keeps the form and posts nothing');
+    await page.fill('#readingTitle', '');
     await page.setInputFiles('#readingCover', {name: 'poster.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')});
     await page.fill('#readingTitle', '화충선생젼'); await page.click('text=기록 추가');
     await page.waitForSelector('textarea#readingAnswer');
