@@ -100,6 +100,8 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
     await page.selectOption('#readingKind', 'book'); assert.equal(await page.locator('#readingFormatField').isVisible(), false, 'books have no format');
     await page.selectOption('#readingKind', 'performance');
     await page.selectOption('#readingFormat', 'pansori');
+    const inboxHtml = await page.evaluate(() => readingInboxHtml([{bookId: 'x1', title: '햄릿', childName: '시원', type: 'review'}, {bookId: 'x2', title: '책', childName: '', type: 'revise'}]) + readingInboxHtml([]));
+    assert.match(inboxHtml, /감상 진행 2건/); assert.match(inboxHtml, /시원의 감상문이 검토를 기다려요/); assert.match(inboxHtml, /고치기 요청이 왔어요/);
     // a photo that cannot be opened (HEIC renamed .jpg, stale gallery file, ...) gets a Korean explanation and never blocks the record
     const photoMsg = await page.evaluate(async () => { try { await compressPhoto(new File([new Uint8Array([1, 2, 3, 4])], '4597.jpg', {type: 'image/jpeg'})); return 'no error'; } catch (e) { return e.message; } });
     assert.match(photoMsg, /이 사진을 열 수 없어요\(image\/jpeg, 1KB\)/); assert.doesNotMatch(photoMsg, /image load failed/);
