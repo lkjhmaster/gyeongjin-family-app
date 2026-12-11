@@ -20,9 +20,12 @@ test('legacy reward correction preserves the original and adds an idempotent exp
 
 test('approved exemptions count toward completion but never pay',()=>{assert.match(html,/\['done','exempt_approved'\]\.includes/);assert.match(html,/x\.dayRecord\?\.state==='exempt_approved'\?0/);assert.match(worker,/x\.dayRecords\?\.\[date\]\?\.state==="exempt_approved"\?0/);assert.match(html,/면제는 달성률에 포함하되 보상금 제외/)});
 
-test('yesterday chore tab expires at 08:00 while preserving audit timestamps',()=>{
+test('yesterday chore tab stays open until next-day midnight while preserving audit timestamps',()=>{
  assert.match(html,/function choreYesterdayWindow\(\)/);
- assert.match(html,/getHours\(\)<8/);
+ assert.match(html,/function choreYesterdayWindow\(\)\{return true\}/);
+ assert.doesNotMatch(html,/getHours\(\)<8/);
+ assert.doesNotMatch(worker,/getUTCHours\(\)<8/);
+ assert.match(html,/다음 날 자정까지만/);
  assert.match(html,/어제의 할 일/);
  assert.match(html,/function selectChoreDay/);
  assert.match(html,/checkedAt:new Date\(\)\.toISOString\(\)/);

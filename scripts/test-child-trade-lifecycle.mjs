@@ -96,6 +96,24 @@ test('real SQLite: recurring allowance atomically claims once, preserves trades 
  for(const row of before.Alice)assert.ok(h.ledger().Alice.some(r=>JSON.stringify(r)===JSON.stringify(row)));
  assert.equal(h.sql.prepare("SELECT json_array_length(value_json) n FROM family_state WHERE state_key='household_ledger'").get().n,1);
 });
+test('real SQLite: recurring keeps going past a broken item and catches up a missed month',async()=>{
+ const {processRecurringAtomic,duePeriods}=await import('../src/recurring.js');const h=await fixture();
+ const ins=h.sql.prepare('INSERT INTO recurring_expenses(id,family_id,kind,title,amount,billing_day,allowance_member_name,created_at) VALUES(?,?,?,?,?,?,?,?)');
+ ins.run('a-ghost','f','allowance','ghost',1000,25,'Ghost','2026-10-01 00:00:00');
+ ins.run('b-good','f','allowance','good',2000,25,'Alice','2026-10-01 00:00:00');
+ ins.run('c-new','f','allowance','new',3000,25,'Alice','2026-12-01 00:00:00');
+ const dec12=Date.UTC(2026,11,12,0,0),dec25=Date.UTC(2026,11,24,15,0);
+ assert.deepEqual(duePeriods({billing_day:31,created_at:'2026-01-01 00:00:00'},Date.UTC(2026,2,1,0,0)),[{period:'2026-02',date:'2026-02-28'},{period:'2026-03',date:'2026-03-01'}].slice(0,1));
+ await assert.rejects(processRecurringAtomic(h.env,dec12),/ghost 2026-11/);
+ await assert.rejects(processRecurringAtomic(h.env,dec12),/ghost/);
+ const runs=()=>h.sql.prepare('SELECT recurring_id||\'@\'||period k FROM recurring_expense_runs ORDER BY k').all().map(r=>r.k);
+ assert.deepEqual(runs(),['b-good@2026-11']);
+ const paid=h.ledger().Alice.filter(r=>r.recurringId==='b-good');assert.equal(paid.length,1);assert.equal(paid[0].date,'2026-11-25');assert.equal(paid[0].period,'2026-11');
+ h.sql.prepare("UPDATE recurring_expenses SET active=0 WHERE id='a-ghost'").run();
+ await processRecurringAtomic(h.env,dec25);await processRecurringAtomic(h.env,dec25);
+ assert.deepEqual(runs(),['b-good@2026-11','b-good@2026-12','c-new@2026-12']);
+ assert.equal(h.ledger().Alice.filter(r=>r.recurringId==='c-new').length,1);
+});
 test('parent can resolve a refund shortage after rejecting the pending refund',async()=>{
  const h=await fixture(),id=await h.create('goods',{destinationWallet:'card'});await h.approve(id);await h.mutate('a','/child-trades/delivery',id);await h.mutate('b','/child-trades/delivery',id);
  const ledger=h.ledger();ledger.Bob.push({id:'spent',wallet:'card',type:'expense',status:'approved',amount:21000});h.sql.prepare("UPDATE family_state SET value_json=? WHERE state_key='allowance_ledger'").run(JSON.stringify(ledger));

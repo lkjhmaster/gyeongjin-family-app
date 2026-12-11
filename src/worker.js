@@ -442,7 +442,7 @@ if(url.pathname==="/api/chores/exemption/review"&&req.method==="POST"){
 if(url.pathname==="/api/chores/day/undo"&&req.method==="POST"){
  if(me.is_admin)return json({error:"자녀 계정에서만 취소할 수 있어요."},403);
  const b=await body(req),id=String(b.id||""),date=String(b.date||""),kst=new Date(Date.now()+9*3600*1000),today=kst.toISOString().slice(0,10),yesterday=new Date(kst.getTime()-86400000).toISOString().slice(0,10);
- if(!id||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)||!(date===today||date===yesterday&&kst.getUTCHours()<8))return json({error:"오늘(또는 오전 8시 이전의 어제) 할 일만 취소할 수 있어요."},400);
+ if(!id||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)||!(date===today||date===yesterday))return json({error:"오늘 또는 어제 할 일만 취소할 수 있어요."},400);
  const saved=await Promise.all(["chores","chore_daily_requests","allowance_audit"].map(k=>env.DB.prepare("SELECT value_json FROM family_state WHERE family_id=? AND state_key=?").bind(me.family_id,k).first()));
  if(!saved[0])return json({error:"할 일 데이터 없음"},404);
  let chores,requests,audit;try{chores=JSON.parse(saved[0].value_json);requests=saved[1]?JSON.parse(saved[1].value_json):{};audit=saved[2]?JSON.parse(saved[2].value_json):[]}catch{return json({error:"데이터 형식 오류"},500)}

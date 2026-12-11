@@ -1,11 +1,27 @@
 // The monthly run claim and every affected ledger commit together. A stale
 // snapshot aborts the whole D1 batch so retries cannot lose or double-post money.
-export async function processRecurringAtomic(env){
+// Due periods for one item: this month once its billing day has arrived, plus last month
+// as a catch-up when that run is missing (e.g. a failed cron). A period is never due
+// before the item existed, so new items do not back-pay. Dates are Korean time.
+export function duePeriods(r,nowMs=Date.now()){
+ const today=new Date(nowMs+32400000).toISOString().slice(0,10),[ty,tm]=today.split('-').map(Number);
+ const createdKst=r.created_at?new Date(Date.parse(String(r.created_at).replace(' ','T')+(/[zZ]|[+-]\d\d:?\d\d$/.test(String(r.created_at))?'':'Z'))+32400000).toISOString().slice(0,10):'0000-00-00';
+ const out=[];
+ for(const back of [1,0]){
+  const y=tm-back<1?ty-1:ty,m=tm-back<1?12:tm-back,last=new Date(Date.UTC(y,m,0)).getUTCDate(),day=Math.min(Number(r.billing_day),last);
+  const period=y+'-'+String(m).padStart(2,'0'),date=period+'-'+String(day).padStart(2,'0');
+  if(date>today||date<createdKst)continue;
+  out.push({period,date});
+ }
+ return out;
+}
+
+export async function processRecurringAtomic(env,nowMs=Date.now()){
  const DB=env.DB,q=(sql,...args)=>DB.prepare(sql).bind(...args);
- const date=new Date(Date.now()+32400000).toISOString().slice(0,10),period=date.slice(0,7),day=Number(date.slice(8)),[year,month]=period.split('-').map(Number),last=new Date(Date.UTC(year,month,0)).getUTCDate();
  const recurring=(await q('SELECT * FROM recurring_expenses WHERE active=1').all()).results||[];
- for(const r of recurring){
-  if(day!==Math.min(Number(r.billing_day),last))continue;
+ const failures=[];
+ // One broken item (e.g. a recipient that no longer exists) must not stop the others.
+ for(const r of recurring)for(const {period,date} of duePeriods(r,nowMs)){try{
   for(let attempt=0;attempt<5;attempt++){
    if(await q('SELECT 1 AS found FROM recurring_expense_runs WHERE recurring_id=? AND period=?',r.id,period).first())break;
    const states=(await q("SELECT state_key,value_json FROM family_state WHERE family_id=? AND state_key IN ('household_ledger','allowance_ledger','allowance_audit') ORDER BY state_key",r.family_id).all()).results||[],map=Object.fromEntries(states.map(s=>[s.state_key,JSON.parse(s.value_json)])),now=new Date().toISOString();
@@ -25,5 +41,6 @@ export async function processRecurringAtomic(env){
     q('DELETE FROM child_trade_guards WHERE id=?',guard)
    ]);break}catch(e){if(attempt===4)throw e;}
   }
- }
+ }catch(e){failures.push((r.title||r.id)+' '+period+': '+(e?.message||e));console.error('recurring failed',r.id,period,e)}}
+ if(failures.length)throw new Error('고정지출 일부 처리 실패: '+failures.join(' / '));
 }
