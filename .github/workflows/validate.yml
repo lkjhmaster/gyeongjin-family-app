@@ -43,6 +43,7 @@ jobs:
         run: |
           node --test scripts/test-repayment.mjs
           node --test scripts/test-aggregate-repayment.mjs
+          node --test scripts/test-minus-limit.mjs
           node --test scripts/test-wallet-balances.mjs
           node --test scripts/test-memory-photos.mjs
           node --test scripts/test-memory-photos-ui.cjs
@@ -61,6 +62,7 @@ jobs:
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/family-browser/node_modules/playwright" node scripts/test-wallet-balances-browser.cjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/family-browser/node_modules/playwright" node scripts/test-memory-photos-browser.cjs
           node scripts/test-reading-inbox.cjs
+          PLAYWRIGHT_MODULE="$RUNNER_TEMP/family-browser/node_modules/playwright" node scripts/test-minus-usage-browser.cjs
           PLAYWRIGHT_MODULE="$RUNNER_TEMP/family-browser/node_modules/playwright" node scripts/test-reading-growth-browser.cjs
 
       - name: Publish validation commit status
