@@ -43,6 +43,7 @@ jobs:
         run: |
           node --test scripts/test-repayment.mjs
           node --test scripts/test-aggregate-repayment.mjs
+          node --test scripts/test-minus-limit.mjs
           node --test scripts/test-wallet-balances.mjs
           node --test scripts/test-memory-photos.mjs
           node --test scripts/test-memory-photos-ui.cjs
