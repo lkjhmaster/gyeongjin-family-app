@@ -1,4 +1,4 @@
-const CACHE_NAME = "gyeongjin-family-v19.3-minus-no-income";
+const CACHE_NAME = "gyeongjin-family-v19.4-pending-self-edit";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon-192-v2.png", "./icon-512-v2.png"];
 
 self.addEventListener("install", event => {
