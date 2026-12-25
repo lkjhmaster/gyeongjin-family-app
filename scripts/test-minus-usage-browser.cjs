@@ -15,6 +15,15 @@ try{
  await show([r('a','expense',378000)],300000);
  t=await stat();assert.match(t,/한도 300,000원 · 사용 378,000원 · 78,000원 초과/);assert.match(t,/\b0원/);
  await show([],300000);t=await stat();assert.match(t,/사용 0원/);
+ const opts=()=>page.locator('#allowanceType option').allInnerTexts();
+ assert.deepEqual(await opts(),['지출','수입 (빚 줄이기)','마이너스 용돈 이동'],'parent can still record debt reductions');
+ await page.evaluate(()=>{currentAccount={id:'k',name:'아이',isAdmin:false};localStorage.setItem('gyeongjin_current_member','아이');allowanceOpenView(encodeURIComponent('아이'),'minus')});await page.waitForSelector('#allowanceType');
+ assert.deepEqual(await opts(),['지출','마이너스 용돈 이동'],'a child cannot enter income in the minus wallet');
+ await page.evaluate(()=>{window.toasts=[];toast=m=>toasts.push(m)});
+ await page.evaluate(()=>{$('#allowanceType').insertAdjacentHTML('beforeend','<option value="income">수입</option>');$('#allowanceType').value='income';$('#allowanceDate').value='2026-12-25';$('#allowanceAmount').value='1000';$('#allowanceTitle').value='x';saveAllowance(encodeURIComponent('아이'),'minus')});
+ await page.waitForTimeout(200);assert.match((await page.evaluate(()=>toasts)).join(),/지출만 입력/);
+ assert.equal(await page.evaluate(()=>(allowanceStore()['아이']||[]).length),0,'nothing saved');
+ await page.evaluate(()=>{allowanceOpenView(encodeURIComponent('아이'),'card')});await page.waitForSelector('#allowanceType');assert.ok((await opts()).includes('수입'),'other wallets keep income');
  assert.deepEqual(errors,[]);console.log('PASS minus usage shown beside the limit, overage flagged, available amount kept');
 }finally{await browser.close();server.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
